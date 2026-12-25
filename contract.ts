@@ -117,6 +117,29 @@ export const ConfigSnapshot = obj({
 });
 export type ConfigSnapshot = Static<typeof ConfigSnapshot>;
 
+export const DeviceSnapshot = obj({
+	machine: str(),
+	authMethod: AuthMethod,
+	profileMode: ProfileMode,
+	proxyUrl: str(),
+	binaryPath: str(),
+	sandbox: bool(),
+	status: ConfigStatus,
+	statusDetail: str(),
+	agentVersion: str(),
+	resolvedBinary: str(),
+	profileDir: str(),
+	models: arr(SelectOption),
+	thinkingOptions: arr(SelectOption),
+	modes: arr(SelectOption),
+	loginPhase: LoginPhase,
+	loginUrl: str(),
+	loginError: str(),
+	checkedAt: EpochMs,
+	usage: UsageSnapshot,
+});
+export type DeviceSnapshot = Static<typeof DeviceSnapshot>;
+
 /** Version 1 settings patch (kept so older holders of `antigravity.acp.config` v1 keep binding). */
 const ConfigSettingsPatchV1 = obj({
 	authMethod: opt(AuthMethod),
@@ -155,8 +178,18 @@ export const LaunchPayload = obj({
 	env: str(),
 	authMethod: AuthMethod,
 	mode: str(),
+	/** JSON-encoded map of `MachineId` -> `DeviceLaunchEntry` for multi-device launches. */
+	devices: opt(str()),
 });
 export type LaunchPayload = Static<typeof LaunchPayload>;
+
+export interface DeviceLaunchEntry {
+	readonly argv: readonly string[];
+	readonly env: Readonly<Record<string, string>>;
+	readonly authMethod: AuthMethod;
+	readonly mode: string;
+	readonly isLocal: boolean;
+}
 
 export const StepToolKind = oneOf("read", "edit", "run", "search", "other");
 export type StepToolKind = Static<typeof StepToolKind>;
@@ -245,7 +278,7 @@ export const AntigravityConfigKindV1 = antigravityAcpPlugin.thing("config", {
  * Seeded once in Pi so Antigravity models appear natively in Pi Roam's standard Model Picker.
  * Version 2 adds `showUsage` on the config snapshot, the `usage` state and `refreshUsage`.
  */
-export const AntigravityConfigKind = AntigravityConfigKindV1.evolve((e) =>
+const AntigravityConfigKindV2 = AntigravityConfigKindV1.evolve((e) =>
 	e
 		.state("config", ConfigSnapshot)
 		.addState("usage", UsageSnapshot)
@@ -262,6 +295,48 @@ export const AntigravityConfigKind = AntigravityConfigKindV1.evolve((e) =>
 				"submitLoginCode",
 				"cancelLogin",
 				"logout",
+				"setMode",
+			],
+		}),
+);
+
+/**
+ * Version 3 adds per-device configuration, login, probing, and usage state (`devices` and `*Device*` methods)
+ * so each Pi Roam machine can sign in to its own independent Antigravity CLI installation and profile.
+ */
+export const AntigravityConfigKind = AntigravityConfigKindV2.evolve((e) =>
+	e
+		.addState("devices", arr(DeviceSnapshot))
+		.addMethod("updateDeviceSettings", obj({ machine: str({ min: 1, max: 256 }), patch: ConfigSettingsPatch }), nul())
+		.addMethod("checkDeviceConnection", obj({ machine: str({ min: 1, max: 256 }) }), nul())
+		.addMethod("refreshDeviceUsage", obj({ machine: str({ min: 1, max: 256 }), force: bool() }), nul())
+		.addMethod("startDeviceLogin", obj({ machine: str({ min: 1, max: 256 }) }), nul())
+		.addMethod(
+			"submitDeviceLoginCode",
+			obj({ machine: str({ min: 1, max: 256 }), code: str({ min: 1, max: 4_096 }) }),
+			nul(),
+		)
+		.addMethod("cancelDeviceLogin", obj({ machine: str({ min: 1, max: 256 }) }), nul())
+		.addMethod("logoutDevice", obj({ machine: str({ min: 1, max: 256 }) }), nul())
+		.changeTick("configure", {
+			gives: [
+				"config",
+				"usage",
+				"devices",
+				"updateSettings",
+				"checkConnection",
+				"refreshUsage",
+				"startLogin",
+				"submitLoginCode",
+				"cancelLogin",
+				"logout",
+				"updateDeviceSettings",
+				"checkDeviceConnection",
+				"refreshDeviceUsage",
+				"startDeviceLogin",
+				"submitDeviceLoginCode",
+				"cancelDeviceLogin",
+				"logoutDevice",
 				"setMode",
 			],
 		}),

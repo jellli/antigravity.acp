@@ -98,6 +98,7 @@ describe("antigravity.acp settings page", () => {
 		const configThing = standIn(AntigravityConfigKind, ({ self }) => ({
 			config: () => configValue.watch(self),
 			usage: () => usageValue.watch(self),
+			devices: () => constant([]),
 			modes: constant([
 				{ value: "default", name: "Default" },
 				{ value: "allow-all", name: "Allow everything (YOLO)" },
@@ -140,6 +141,13 @@ describe("antigravity.acp settings page", () => {
 			updateSettings: async () => null,
 			cancelLogin: async () => null,
 			logout: async () => null,
+			updateDeviceSettings: async () => null,
+			checkDeviceConnection: async () => null,
+			refreshDeviceUsage: async () => null,
+			startDeviceLogin: async () => null,
+			submitDeviceLoginCode: async () => null,
+			cancelDeviceLogin: async () => null,
+			logoutDevice: async () => null,
 			setMode: async () => null,
 			learned: async () => null,
 			authorize: async () => ({ auth: { apiKey: "none" } }),
@@ -221,6 +229,7 @@ describe("antigravity.acp settings page", () => {
 		const configThing = standIn(AntigravityConfigKind, ({ self }) => ({
 			config: () => configValue.watch(self),
 			usage: () => usageValue.watch(self),
+			devices: () => constant([]),
 			modes: constant([{ value: "default", name: "Default" }]),
 			mode: constant("default"),
 			info: constant({
@@ -240,6 +249,13 @@ describe("antigravity.acp settings page", () => {
 			updateSettings: async () => null,
 			cancelLogin: async () => null,
 			logout: async () => null,
+			updateDeviceSettings: async () => null,
+			checkDeviceConnection: async () => null,
+			refreshDeviceUsage: async () => null,
+			startDeviceLogin: async () => null,
+			submitDeviceLoginCode: async () => null,
+			cancelDeviceLogin: async () => null,
+			logoutDevice: async () => null,
 			setMode: async () => null,
 			learned: async () => null,
 			authorize: async () => ({ auth: { apiKey: "none" } }),

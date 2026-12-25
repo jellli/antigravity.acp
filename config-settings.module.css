@@ -486,6 +486,53 @@
 	opacity: 0.78;
 }
 
+.deviceStrip {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.deviceChip {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	min-block-size: 34px;
+	padding: 0 11px;
+	border-radius: 10px;
+	border: 1px solid var(--semantic-color-border-secondary, color-mix(in srgb, currentColor 12%, transparent));
+	background: var(--semantic-color-background-fill-secondary, color-mix(in srgb, currentColor 3.5%, transparent));
+	color: var(--semantic-color-text-primary, currentColor);
+	font-family: inherit;
+	font-size: 13px;
+	font-weight: 500;
+	cursor: pointer;
+	transition:
+		border-color 150ms ease-out,
+		background-color 150ms ease-out;
+}
+
+.deviceChip:hover {
+	background: color-mix(in srgb, currentColor 6%, transparent);
+}
+
+.deviceChipActive {
+	border-color: var(--semantic-color-accent-primary, #0ea5e9);
+	background: color-mix(in srgb, var(--semantic-color-accent-primary, #0ea5e9) 10%, transparent);
+}
+
+.deviceChipName {
+	max-inline-size: 160px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.deviceChipBadge {
+	font-size: 11px;
+	color: var(--semantic-color-text-secondary, currentColor);
+	opacity: 0.8;
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.secondaryBtn,
 	.ghostBtn,
@@ -493,7 +540,8 @@
 	.copyBtn,
 	.disclosureBtn,
 	.disclosureChevron,
-	.loginLink {
+	.loginLink,
+	.deviceChip {
 		transition: none;
 	}
 

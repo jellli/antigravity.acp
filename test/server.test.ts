@@ -8,10 +8,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, type FolderPath } from "@earendil-works/pi-roam/v1";
 import { type KindServer, kindServer, refused } from "@earendil-works/pi-roam/v1/testing";
 import { prepareAgyEnv } from "../acp/auth.ts";
 import { redactText } from "../acp/protocol.ts";
+import { buildRemoteEnv, buildRemoteLaunchArgv, remoteProfileDir } from "../acp/remote.ts";
 import { parseAgyUsageOutput } from "../acp/usage.ts";
 import { AntigravityConfigKind } from "../contract.ts";
 import { antigravityAcpPlugin } from "../plugin.ts";
@@ -178,6 +179,52 @@ describe("antigravity.acp unified config, login & native ModelProvider", () => {
 			assert.equal(ref.info.value.status, "signInAgain");
 			assert.equal(fs.existsSync(path.join(tempProfileDir, "antigravity-acp", "logged_in")), false);
 		});
+	});
+
+	it("builds isolated remote launch argv, env, and profile dir without server-local paths", () => {
+		const dir = remoteProfileDir({
+			platform: "posix",
+			home: "/home/alice" as FolderPath,
+			uploads: "/home/alice/.local/share/pi-roam/uploads",
+		});
+		assert.equal(dir, "/home/alice/.local/share/pi-roam/antigravity-acp");
+
+		const argv = buildRemoteLaunchArgv(
+			"/home/alice/.local/bin/agy",
+			{
+				authMethod: "oauth-personal",
+				profileMode: "isolated",
+				proxyUrl: "http://127.0.0.1:7890",
+				binaryPath: "",
+				sandbox: true,
+			},
+			dir,
+		);
+		assert.deepEqual(argv, [
+			"/home/alice/.local/bin/agy",
+			"acp",
+			"--gemini-dir",
+			"/home/alice/.local/share/pi-roam/antigravity-acp",
+			"--app-data-dir",
+			"antigravity-acp",
+			"--sandbox",
+		]);
+
+		const env = buildRemoteEnv(
+			{
+				authMethod: "oauth-personal",
+				profileMode: "isolated",
+				proxyUrl: "http://127.0.0.1:7890",
+				binaryPath: "",
+				sandbox: false,
+			},
+			dir,
+		);
+		assert.equal(env.GEMINI_HOME, dir);
+		assert.equal(env.HTTPS_PROXY, "http://127.0.0.1:7890");
+		assert.equal(env.AGY_ACP_FORCE_FILE_STORAGE, "1");
+		assert.equal(env.HOME, undefined);
+		assert.equal(env.PATH, undefined);
 	});
 
 	it("parses agy usage --json payloads defensively", () => {

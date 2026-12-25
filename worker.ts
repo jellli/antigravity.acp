@@ -42,6 +42,7 @@ import {
 	ACP_LAUNCH_ENV,
 	AntigravityConfigKind,
 	AntigravityPermissionRequest,
+	type DeviceLaunchEntry,
 	LaunchPayload,
 	STEP_TOOL_NAME,
 	StepArgs,
@@ -235,11 +236,12 @@ function createNativeProvider(
 					runFolder = plainTempDir;
 				}
 
+				const deviceLaunch = resolveDeviceLaunch(launch, targetLoc.machine);
 				const openPipe = async (): Promise<BridgePipe> => {
 					const env = await harness.env(targetLoc, BACKGROUND_CONTEXT);
 					const starter = desk.starter();
 					if (!env || !starter) throw new Error("This session's machine environment is unavailable.");
-					return openMachinePipe(starter, env, launch);
+					return openMachinePipe(starter, env, deviceLaunch);
 				};
 
 				const prefix = `${launch.thing}/`;
@@ -252,7 +254,7 @@ function createNativeProvider(
 				const chat = new BridgeChat({
 					open: openPipe,
 					folder: runFolder,
-					authMethod: launch.authMethod,
+					authMethod: deviceLaunch.authMethod,
 					resume: resumeId,
 				});
 				if (resumeId && prior) chat.heard = prior.timestamp;
@@ -322,10 +324,52 @@ function createNativeProvider(
 	};
 }
 
+function resolveDeviceLaunch(
+	launch: LaunchPayload,
+	machineId: string,
+): {
+	readonly argv: readonly string[];
+	readonly env: Record<string, string>;
+	readonly authMethod: LaunchPayload["authMethod"];
+} {
+	const rawMap = parseJsonSafe(launch.devices);
+	if (typeof rawMap === "object" && rawMap !== null && !Array.isArray(rawMap)) {
+		const map = rawMap as Record<string, DeviceLaunchEntry>;
+		const matched = map[machineId];
+		if (matched && Array.isArray(matched.argv) && typeof matched.env === "object" && matched.env !== null) {
+			return {
+				argv: matched.argv,
+				env: { ...matched.env },
+				authMethod: matched.authMethod ?? launch.authMethod,
+			};
+		}
+		// Never leak server-local binary paths, HOME, PATH, or profileDir to an unconfigured remote device.
+		if (Object.keys(map).some((k) => k !== "local")) {
+			return {
+				argv: ["agy", "acp"],
+				env: {},
+				authMethod: launch.authMethod,
+			};
+		}
+		if (map.local && Array.isArray(map.local.argv) && typeof map.local.env === "object" && map.local.env !== null) {
+			return {
+				argv: map.local.argv,
+				env: { ...map.local.env },
+				authMethod: map.local.authMethod ?? launch.authMethod,
+			};
+		}
+	}
+	return {
+		argv: launch.argv,
+		env: (parseJsonSafe(launch.env) as Record<string, string> | null) ?? {},
+		authMethod: launch.authMethod,
+	};
+}
+
 async function openMachinePipe(
 	starter: MachineProcessStarter,
 	env: Parameters<MachineProcessStarter["start"]>[0],
-	launch: LaunchPayload,
+	launch: { readonly argv: readonly string[]; readonly env: Record<string, string> },
 ): Promise<BridgePipe> {
 	const decoder = new TextDecoder();
 	let stderrTail = "";
@@ -336,7 +380,7 @@ async function openMachinePipe(
 		env,
 		{
 			argv: launch.argv,
-			env: JSON.parse(launch.env) as Record<string, string>,
+			env: launch.env,
 			onStdout: (bytes) => {
 				const text = decoder.decode(bytes, { stream: true });
 				if (stdoutHandler) stdoutHandler(text);
