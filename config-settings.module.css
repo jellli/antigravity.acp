@@ -22,10 +22,15 @@
 }
 
 .rowCard {
-	padding: 2px 16px;
+	padding: 0;
 	border-radius: 12px;
 	border: 1px solid var(--semantic-color-border-secondary, color-mix(in srgb, currentColor 12%, transparent));
 	background: var(--semantic-color-background-fill-secondary, color-mix(in srgb, currentColor 3.5%, transparent));
+	overflow: hidden;
+}
+
+.rowCard > * {
+	margin-block: -1px;
 }
 
 .statusHeader {
@@ -148,6 +153,7 @@
 
 .copyBtn {
 	min-block-size: 28px;
+	min-inline-size: 68px;
 	padding: 0 8px;
 	font-size: 12px;
 	color: var(--semantic-color-text-secondary, currentColor);
@@ -318,10 +324,43 @@
 	line-height: 1.4;
 }
 
+.spinnerIcon {
+	display: inline-flex;
+	animation: spin 900ms linear infinite;
+}
+
+@keyframes spin {
+	from {
+		transform: rotate(0deg);
+	}
+	to {
+		transform: rotate(360deg);
+	}
+}
+
 .fieldInput {
 	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 	font-size: 13px;
 	text-align: left;
+}
+
+@media (pointer: coarse) {
+	.secondaryBtn,
+	.ghostBtn,
+	.dangerGhostBtn {
+		min-block-size: 40px;
+		padding-inline: 14px;
+	}
+
+	.copyBtn {
+		min-block-size: 36px;
+		min-inline-size: 74px;
+		padding-inline: 10px;
+	}
+
+	.fieldInput {
+		font-size: 16px;
+	}
 }
 
 .fieldHelper {
@@ -456,5 +495,9 @@
 	.disclosureChevron,
 	.loginLink {
 		transition: none;
+	}
+
+	.spinnerIcon {
+		animation: none;
 	}
 }

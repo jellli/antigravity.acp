@@ -32,6 +32,7 @@ import {
 	type ProfileMode,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { getModeLabel, type ModeMessageKey } from "./mode-display.ts";
 
 export const CONFIG_READ = ["config"] as const;
 
@@ -171,6 +172,12 @@ export function AntigravityGlobalSettings({
 		defaultMode !== config.defaultMode;
 
 	useEffect(() => {
+		if (!saved) return;
+		const timer = setTimeout(() => setSaved(false), 2500);
+		return () => clearTimeout(timer);
+	}, [saved]);
+
+	useEffect(() => {
 		if (hasUnsavedChanges) setSaved(false);
 	}, [hasUnsavedChanges]);
 
@@ -210,11 +217,7 @@ export function AntigravityGlobalSettings({
 	};
 
 	const recheckConnection = async () => {
-		if (!manage) return;
-		if (hasUnsavedChanges) {
-			await saveSettings(true);
-			return;
-		}
+		if (!manage || hasUnsavedChanges) return;
 		await action.run((ctx) => manage.checkConnection(ctx));
 	};
 
@@ -259,11 +262,31 @@ export function AntigravityGlobalSettings({
 		{ value: "", label: t("cfgFollowCliDefault") },
 		...config.thinkingOptions.map((o) => ({ value: o.value, label: o.name })),
 	];
+	const translate = (key: ModeMessageKey) => t(key);
 	const modeOptions = [
 		{ value: "", label: t("modeAskDefault") },
-		...config.modes.filter((o) => o.value !== ALLOW_ALL_MODE).map((o) => ({ value: o.value, label: o.name })),
+		...config.modes
+			.filter((o) => o.value !== "" && o.value !== "default" && o.value !== ALLOW_ALL_MODE)
+			.map((o) => ({ value: o.value, label: getModeLabel(o, translate) })),
 		{ value: ALLOW_ALL_MODE, label: t("modeAllowAll") },
 	];
+	const authLabelOf = (method: AuthMethod) => {
+		switch (method) {
+			case "oauth-personal":
+				return t("authPersonal");
+			case "gemini-api-key":
+				return t("authApiKey");
+			case "agent-platform":
+				return t("authPlatform");
+		}
+	};
+	const profileLabelOf = (mode: ProfileMode) => (mode === "isolated" ? t("profileIsolated") : t("profileSystem"));
+	const readOnlyModeLabel = defaultMode
+		? getModeLabel(
+				config.modes.find((o) => o.value === defaultMode) ?? { value: defaultMode, name: defaultMode },
+				translate,
+			)
+		: t("modeAskDefault");
 
 	return (
 		<div className={styles.root}>
@@ -281,11 +304,14 @@ export function AntigravityGlobalSettings({
 								<button
 									className={styles.secondaryBtn}
 									data-antigravity-check-connection=""
-									disabled={action.pending || config.status === "checking"}
+									disabled={action.pending || config.status === "checking" || hasUnsavedChanges}
 									onClick={() => void recheckConnection()}
+									title={hasUnsavedChanges ? t("cfgTestDirtyHint") : undefined}
 									type="button"
 								>
-									<RefreshIcon />
+									<span className={config.status === "checking" ? styles.spinnerIcon : undefined}>
+										<RefreshIcon />
+									</span>
 									<span>{t("cfgTestButton")}</span>
 								</button>
 
@@ -363,6 +389,9 @@ export function AntigravityGlobalSettings({
 								<div className={styles.loginCodeField}>
 									<Input
 										aria-label={t("cfgLoginStep2")}
+										autoCapitalize="none"
+										autoComplete="off"
+										className={styles.fieldInput}
 										data-antigravity-login-code=""
 										disabled={action.pending}
 										onChange={(event) => setLoginCode(event.target.value)}
@@ -373,6 +402,7 @@ export function AntigravityGlobalSettings({
 											}
 										}}
 										placeholder={t("cfgLoginCodePlaceholder")}
+										spellCheck={false}
 										value={loginCode}
 									/>
 								</div>
@@ -446,7 +476,11 @@ export function AntigravityGlobalSettings({
 							<>
 								<ValueRow label={t("cfgDefaultModel")} value={defaultModel || t("cfgFollowCliDefault")} />
 								<ValueRow label={t("cfgDefaultThinking")} value={defaultThinking || t("cfgFollowCliDefault")} />
-								<ValueRow label={t("cfgDefaultMode")} value={defaultMode || t("cfgFollowCliDefault")} />
+								<ValueRow label={t("cfgDefaultMode")} value={readOnlyModeLabel} />
+								<ValueRow
+									label={t("settingsSandbox")}
+									value={sandbox ? t("cfgSandboxOn") : t("cfgSandboxOff")}
+								/>
 							</>
 						)}
 					</RowList>
@@ -489,8 +523,8 @@ export function AntigravityGlobalSettings({
 							</>
 						) : (
 							<>
-								<ValueRow label={t("settingsAuth")} value={authMethod} />
-								<ValueRow label={t("cfgProfileMode")} value={profileMode} />
+								<ValueRow label={t("settingsAuth")} value={authLabelOf(authMethod)} />
+								<ValueRow label={t("cfgProfileMode")} value={profileLabelOf(profileMode)} />
 							</>
 						)}
 					</RowList>
@@ -503,9 +537,12 @@ export function AntigravityGlobalSettings({
 								{t("cfgProxyUrl")}
 							</label>
 							<Input
+								autoCapitalize="none"
+								autoComplete="off"
 								className={styles.fieldInput}
 								disabled={action.pending}
 								id={proxyInputId}
+								inputMode="url"
 								onChange={(event) => setProxyUrl(event.target.value)}
 								placeholder={t("cfgProxyPlaceholder")}
 								spellCheck={false}
@@ -581,6 +618,8 @@ export function AntigravityGlobalSettings({
 				</section>
 			) : null}
 
+			<div className={styles.footnote}>{t("cfgToSNote")}</div>
+
 			<ErrorLine text={action.error} />
 
 			{manage && (hasUnsavedChanges || saved) ? (
@@ -610,8 +649,6 @@ export function AntigravityGlobalSettings({
 					) : null}
 				</div>
 			) : null}
-
-			<div className={styles.footnote}>{t("cfgToSNote")}</div>
 		</div>
 	);
 }

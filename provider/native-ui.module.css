@@ -13,6 +13,12 @@
 	max-block-size: 260px;
 }
 
+.permissionRoot {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
 .permissionActions {
 	display: flex;
 	flex-wrap: wrap;
@@ -20,8 +26,17 @@
 }
 
 .permissionWarning {
+	display: flex;
+	align-items: flex-start;
+	gap: 6px;
 	font-size: 12px;
+	line-height: 1.45;
 	color: var(--semantic-color-text-negative);
+}
+
+.permissionWarningIcon {
+	flex: none;
+	margin-block-start: 1px;
 }
 
 .diffBox {
@@ -58,4 +73,126 @@
 .diffMeta {
 	color: var(--semantic-color-text-secondary);
 	opacity: 0.8;
+}
+
+.modeBar {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.modeTrigger {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	max-inline-size: 160px;
+}
+
+.modeTriggerDanger {
+	color: var(--semantic-color-text-warning, light-dark(#b45309, #fbbf24));
+}
+
+.modeTriggerText {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.modeTriggerIcon {
+	display: inline-flex;
+	align-items: center;
+	opacity: 0.72;
+	flex: none;
+}
+
+.modeTriggerWarnIcon {
+	display: inline-flex;
+	align-items: center;
+	color: #d97706;
+	flex: none;
+}
+
+.modePopup {
+	min-inline-size: 248px;
+	max-inline-size: 300px;
+}
+
+.modeSeparator {
+	block-size: 1px;
+	margin: 4px 8px;
+	background: var(--semantic-color-border-secondary, color-mix(in srgb, currentColor 12%, transparent));
+}
+
+.modeItemContent {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.modeItemTitleRow {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.3;
+}
+
+.modeItemTitleDanger {
+	color: var(--semantic-color-text-warning, light-dark(#b45309, #fbbf24));
+}
+
+.modeItemDesc {
+	font-size: 11.5px;
+	line-height: 1.35;
+	color: var(--semantic-color-text-secondary, currentColor);
+	opacity: 0.82;
+	white-space: normal;
+}
+
+.settingsBtn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: 28px;
+	block-size: 28px;
+	padding: 0;
+	border: none;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--semantic-color-text-secondary, currentColor);
+	cursor: pointer;
+	flex: none;
+	transition:
+		background-color 150ms ease-out,
+		color 150ms ease-out,
+		transform 150ms ease-out;
+}
+
+.settingsBtn:hover {
+	color: var(--semantic-color-text-primary, currentColor);
+	background: color-mix(in srgb, currentColor 7%, transparent);
+}
+
+.settingsBtn:active {
+	transform: scale(0.95);
+}
+
+.settingsBtn:focus-visible {
+	outline: 2px solid var(--semantic-color-accent-primary, #0ea5e9);
+	outline-offset: 1px;
+}
+
+@media (pointer: coarse) {
+	.settingsBtn {
+		inline-size: 36px;
+		block-size: 36px;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.settingsBtn {
+		transition: none;
+	}
 }

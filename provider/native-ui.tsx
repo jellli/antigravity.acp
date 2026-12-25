@@ -8,6 +8,7 @@ import { checkValue, PI_WORKSPACE, type Static, type WorkspaceId } from "@earend
 import { ConversationChoice } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	ErrorLine,
+	KeyboardArrowDownIcon,
 	type RequestFormProps,
 	SettingsIcon,
 	useAction,
@@ -18,6 +19,7 @@ import {
 	useThing,
 	useThings,
 	useWorkspace,
+	WarningIcon,
 } from "@earendil-works/pi-roam/v1/web";
 import type {
 	CardCall,
@@ -36,6 +38,13 @@ import {
 	type StepToolKind,
 } from "../contract.ts";
 import { messages } from "../messages.ts";
+import {
+	getModeDescription,
+	getModeLabel,
+	getModeShortLabel,
+	isDangerMode,
+	type ModeMessageKey,
+} from "../mode-display.ts";
 import styles from "./native-ui.module.css";
 
 const STEP_KIND_MAP = {
@@ -105,10 +114,15 @@ export function AntigravityPermissionForm(form: PermFormProps) {
 	const warnings = answers.map((a) => a.warning).filter((w): w is string => Boolean(w));
 
 	return (
-		<div data-antigravity-native-permission={status} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+		<div className={styles.permissionRoot} data-antigravity-native-permission={status}>
 			{status === "open" && detail && detail !== title ? <pre className={styles.toolPre}>{detail}</pre> : null}
 			{status === "open" && warnings.length > 0 ? (
-				<div className={styles.permissionWarning}>{warnings.join(" ")}</div>
+				<div className={styles.permissionWarning} role="alert">
+					<span aria-hidden="true" className={styles.permissionWarningIcon}>
+						<WarningIcon />
+					</span>
+					<span>{warnings.join(" ")}</span>
+				</div>
 			) : null}
 			{error ? <ErrorLine text={error} /> : null}
 			{status === "open" ? (
@@ -173,15 +187,38 @@ function ModePickerControl({
 	const configure = hold.held.can.configure;
 	if (modes.length === 0) return null;
 
-	const labelOf = (entry: { readonly value: string; readonly name: string }) => {
-		if (entry.value === ALLOW_ALL_MODE) return t("modeAllowAll");
-		if (entry.value === "default") return t("modeAskDefault");
-		return entry.name;
-	};
 	const current = modes.find((m) => m.value === mode);
+	const currentDanger = current ? isDangerMode(current) : mode === ALLOW_ALL_MODE;
+	const translate = (key: ModeMessageKey) => t(key);
+
+	const regularModes = modes.filter((m) => !isDangerMode(m));
+	const dangerModes = modes.filter((m) => isDangerMode(m));
+
+	const renderModeItem = (entry: { readonly value: string; readonly name: string }) => {
+		const danger = isDangerMode(entry);
+		const description = getModeDescription(entry, translate);
+		return (
+			<Dropdown.Item key={entry.value} value={entry.value}>
+				<Dropdown.ItemText>
+					<span className={styles.modeItemContent}>
+						<span className={`${styles.modeItemTitleRow} ${danger ? styles.modeItemTitleDanger : ""}`}>
+							{danger ? (
+								<span aria-hidden="true" className={styles.modeTriggerWarnIcon}>
+									<WarningIcon />
+								</span>
+							) : null}
+							<span>{getModeLabel(entry, translate)}</span>
+						</span>
+						{description ? <span className={styles.modeItemDesc}>{description}</span> : null}
+					</span>
+				</Dropdown.ItemText>
+				<Dropdown.ItemIndicator />
+			</Dropdown.Item>
+		);
+	};
 
 	return (
-		<span style={{ display: "inline-flex", alignItems: "center", gap: 2 }}>
+		<span className={styles.modeBar}>
 			<Dropdown.Root
 				disabled={configure === undefined || action.pending}
 				onOpenChange={(open) => popup.onOpenChange(open)}
@@ -194,40 +231,54 @@ function ModePickerControl({
 			>
 				<Dropdown.Trigger
 					aria-label={t("modeLabel")}
+					className={currentDanger ? styles.modeTriggerDanger : undefined}
 					data-antigravity-native-mode={mode}
 					density="compact"
-					title={action.error}
+					title={action.error ?? (current ? getModeLabel(current, translate) : mode)}
 					variant="ghost"
 				>
 					<Dropdown.Value>
-						{() => (mode === ALLOW_ALL_MODE ? t("modeAllowAllShort") : current ? labelOf(current) : mode)}
+						{() => (
+							<span className={styles.modeTrigger}>
+								{currentDanger ? (
+									<span aria-hidden="true" className={styles.modeTriggerWarnIcon}>
+										<WarningIcon />
+									</span>
+								) : null}
+								<span className={styles.modeTriggerText}>
+									{current ? getModeShortLabel(current, translate) : mode}
+								</span>
+								<span aria-hidden="true" className={styles.modeTriggerIcon}>
+									<KeyboardArrowDownIcon />
+								</span>
+							</span>
+						)}
 					</Dropdown.Value>
 				</Dropdown.Trigger>
 				<Dropdown.Portal>
 					<Dropdown.Positioner>
-						<Dropdown.Popup>
+						<Dropdown.Popup className={styles.modePopup}>
 							<Dropdown.List>
-								{modes.map((entry) => (
-									<Dropdown.Item key={entry.value} value={entry.value}>
-										<Dropdown.ItemText>{labelOf(entry)}</Dropdown.ItemText>
-										<Dropdown.ItemIndicator />
-									</Dropdown.Item>
-								))}
+								{regularModes.map(renderModeItem)}
+								{regularModes.length > 0 && dangerModes.length > 0 ? (
+									<div aria-hidden="true" className={styles.modeSeparator} />
+								) : null}
+								{dangerModes.map(renderModeItem)}
 							</Dropdown.List>
 						</Dropdown.Popup>
 					</Dropdown.Positioner>
 				</Dropdown.Portal>
 			</Dropdown.Root>
 			{piWorkspace && (
-				<Button
+				<button
 					aria-label={t("openSettings")}
-					density="compact"
-					hierarchy="tertiary"
-					iconStart={<SettingsIcon />}
+					className={styles.settingsBtn}
 					onClick={() => links.open({ kind: "thing", workspace: piWorkspace, thing }, SETTINGS_FACE)}
 					title={t("openSettings")}
 					type="button"
-				/>
+				>
+					<SettingsIcon />
+				</button>
 			)}
 		</span>
 	);
