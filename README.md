@@ -8,12 +8,12 @@ This plugin spawns your local, unmodified `agy acp` binary over standard JSON-RP
 
 - **Native Pi Roam Chat Experience**: Select any discovered Antigravity model right from Pi Roam's built-in Model Picker. Native Files, Terminal, Git, Inbox, syntax-colored diffs, and permission approval cards work out of the box.
 - **Persistent `agy acp` Sessions**: Keeps a warm `agy acp` process per conversation with `session/resume`, explicit model binding on session start (`session/set_config_option("model", ...)` for `agy 1.6.3+`), thinking-level mapping, and context window reporting.
-- **Unified Settings & In-App Google Sign-In**: Configure everything from **Settings → Antigravity** (or via the settings icon next to the Model Picker):
+- **Unified Settings & In-App Google Sign-In**: Configure everything from **Settings → Antigravity** (or via the settings icon next to the Model Picker). The settings UI and permission mode dropdown follow Pi Roam's global language automatically (English by default, Simplified Chinese when Pi Roam is in Chinese):
   - Isolated `GEMINI_HOME` profile (default) that shares your `~/.gemini` rules and `skills.json` references without modifying system credentials, or reuse your system `~/.gemini` login.
   - Built-in Google sign-in flow (`agy acp --login`) with strict OAuth URL and `state` validation.
   - Explicit HTTP/HTTPS/SOCKS proxy URL support for macOS GUI launches that do not inherit shell proxy variables.
   - Optional `agy --sandbox` flag and custom `agy` binary path.
-- **Safe Permission Defaults**: Defaults to ask-before-acting (`default`), surfacing tool approval prompts in chat and Inbox. You can switch to `Allow everything (YOLO)` from the composer footer when needed; interactive questions (`interaction_*`) are never auto-answered even in YOLO mode.
+- **Safe Permission Defaults**: Defaults to ask-before-acting (`default`), surfacing tool approval prompts in chat and Inbox. You can switch to `Allow all (YOLO)` from the composer footer when needed; interactive questions (`interaction_*`) are never auto-answered even in YOLO mode.
 - **Single-Owner Guardrails**: Enforces `OwnerAccess` and fail-closed `ShareList` checks so only this Pi's owner (and single-owner sessions) can authorize or control Antigravity. Sensitive config fields (`loginUrl`, `proxyUrl`, local paths) are redacted for non-owners.
 
 ## Requirements
@@ -26,13 +26,13 @@ This plugin spawns your local, unmodified `agy acp` binary over standard JSON-RP
 
 1. Install and enable the plugin in Pi Roam:
    ```bash
-   pi-roam plugin add /path/to/antigravity.acp
+   pi-roam plugin install https://github.com/jellli/antigravity.acp
    pi-roam restart
    ```
 2. Open **Settings → Antigravity** in Pi Roam:
    - If your network requires a proxy to reach Google Antigravity, enter your **Proxy URL** (for example `http://127.0.0.1:7897`).
    - Click **Sign in with Google**, complete authorization in your browser, and paste the callback code or URL.
-   - Click **Test connection & refresh models** to verify the detected `agy` version and model catalog.
+   - Click **Re-check** to verify the detected `agy` version and model catalog.
 3. Open **Home**, any **Project**, or a **Session**, pick an **Antigravity** model from the standard Model Picker, choose a working folder, and start chatting.
 
 ## Architecture

@@ -2,6 +2,11 @@
 
 ## [0.5.2]
 
+- **Settings & Permission Mode UI**:
+  - Rebuilt the global Antigravity Settings page with unified cards, real left-aligned inputs, sticky save/test bar, collapsible diagnostics with copy buttons, and localized read-only labels.
+  - Localized all permission modes (Ask, Accept edits, Auto, Plan, Allow all/YOLO) with short composer trigger labels and descriptions that follow Pi Roam's global language automatically (English default, Simplified Chinese in Chinese workspaces).
+  - Added coarse-pointer sizing, reduced-motion handling, and keyboard focus rings across settings and composer controls.
+
 - **Performance & Reliability (from fuzzing + benchmark suite)**:
   - Rewrote `JsonRpcSession.feed` to O(n) incremental chunk buffering (eliminating the O(n²) event-loop stall on large frames), added UTF-8 BOM stripping, and isolated synchronous `onNotification` throws.
   - Fixed `AgyCodeLoginFlow.start` stdout chunk-split bug that could prematurely match a truncated Google OAuth URL / `state`.
