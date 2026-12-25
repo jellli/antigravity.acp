@@ -3,12 +3,13 @@
 // - `AntigravityPermissionForm`: renders `agy acp` approval requests natively inside chat & Inbox
 // - `NativeChatModePicker`: renders the permission mode dropdown + quick Settings button beside the Model Picker
 
-import { Button, Dropdown } from "@earendil-works/elanor-react";
+import { Button, Dropdown, Popover } from "@earendil-works/elanor-react";
 import { checkValue, PI_WORKSPACE, type Static, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { ConversationChoice } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	ErrorLine,
 	KeyboardArrowDownIcon,
+	RefreshIcon,
 	type RequestFormProps,
 	SettingsIcon,
 	useAction,
@@ -45,6 +46,13 @@ import {
 	isDangerMode,
 	type ModeMessageKey,
 } from "../mode-display.ts";
+import {
+	formatResetTime,
+	formatUpdatedClock,
+	lowestRemainingBucket,
+	remainingPercent,
+	usageSeverity,
+} from "../usage-display.ts";
 import styles from "./native-ui.module.css";
 
 const STEP_KIND_MAP = {
@@ -119,7 +127,7 @@ export function AntigravityPermissionForm(form: PermFormProps) {
 			{status === "open" && warnings.length > 0 ? (
 				<div className={styles.permissionWarning} role="alert">
 					<span aria-hidden="true" className={styles.permissionWarningIcon}>
-						<WarningIcon />
+						<WarningIcon size={14} />
 					</span>
 					<span>{warnings.join(" ")}</span>
 				</div>
@@ -151,6 +159,7 @@ export function AntigravityPermissionForm(form: PermFormProps) {
 
 const CHOICE_MODEL = ["model"] as const;
 const CONFIG_MODES = ["mode", "modes"] as const;
+const CONFIG_USAGE = ["config", "usage"] as const;
 const WORKSPACE_INFO = ["info"] as const;
 const SETTINGS_FACE = { kind: "settings" } as const;
 
@@ -204,7 +213,7 @@ function ModePickerControl({
 						<span className={`${styles.modeItemTitleRow} ${danger ? styles.modeItemTitleDanger : ""}`}>
 							{danger ? (
 								<span aria-hidden="true" className={styles.modeTriggerWarnIcon}>
-									<WarningIcon />
+									<WarningIcon size={14} />
 								</span>
 							) : null}
 							<span>{getModeLabel(entry, translate)}</span>
@@ -231,7 +240,9 @@ function ModePickerControl({
 			>
 				<Dropdown.Trigger
 					aria-label={t("modeLabel")}
-					className={currentDanger ? styles.modeTriggerDanger : undefined}
+					className={
+						currentDanger ? `${styles.modeTriggerBtn} ${styles.modeTriggerDanger}` : styles.modeTriggerBtn
+					}
 					data-antigravity-native-mode={mode}
 					density="compact"
 					title={action.error ?? (current ? getModeLabel(current, translate) : mode)}
@@ -242,14 +253,14 @@ function ModePickerControl({
 							<span className={styles.modeTrigger}>
 								{currentDanger ? (
 									<span aria-hidden="true" className={styles.modeTriggerWarnIcon}>
-										<WarningIcon />
+										<WarningIcon size={13} />
 									</span>
 								) : null}
 								<span className={styles.modeTriggerText}>
 									{current ? getModeShortLabel(current, translate) : mode}
 								</span>
 								<span aria-hidden="true" className={styles.modeTriggerIcon}>
-									<KeyboardArrowDownIcon />
+									<KeyboardArrowDownIcon size={13} />
 								</span>
 							</span>
 						)}
@@ -269,6 +280,7 @@ function ModePickerControl({
 					</Dropdown.Positioner>
 				</Dropdown.Portal>
 			</Dropdown.Root>
+			<UsagePopoverControl thing={thing} workspace={workspace} />
 			{piWorkspace && (
 				<button
 					aria-label={t("openSettings")}
@@ -277,9 +289,144 @@ function ModePickerControl({
 					title={t("openSettings")}
 					type="button"
 				>
-					<SettingsIcon />
+					<SettingsIcon size={15} />
 				</button>
 			)}
 		</span>
+	);
+}
+
+function UsagePopoverControl({
+	workspace,
+	thing,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly thing: AntigravityConfigId;
+}) {
+	const { t } = useMessages(messages);
+	const popup = usePopup();
+	const hold = useThing(AntigravityConfigKind, workspace, thing, CONFIG_USAGE);
+	const action = useAction(hold.kind === "ready" ? hold.held : undefined);
+
+	if (hold.kind !== "ready") return null;
+	const { config, usage } = hold.held.data;
+	if (!config.showUsage) return null;
+
+	const configure = hold.held.can.configure;
+	const lowest = lowestRemainingBucket(usage.groups);
+	const lowestPct = lowest ? remainingPercent(lowest.remainingFraction) : undefined;
+	const severity = lowest ? usageSeverity(lowest.remainingFraction) : undefined;
+	const dotClass =
+		severity === "critical"
+			? `${styles.usageDot} ${styles.usageDotCritical}`
+			: severity === "warn"
+				? `${styles.usageDot} ${styles.usageDotWarn}`
+				: severity === "ok"
+					? styles.usageDot
+					: `${styles.usageDot} ${styles.usageDotIdle}`;
+
+	const handleOpenChange = (open: boolean) => {
+		popup.onOpenChange(open);
+		if (!open || !configure) return;
+		const stale = usage.updatedAt <= 0 || Date.now() - usage.updatedAt >= 60_000;
+		if (usage.status === "idle" || stale) {
+			void action.run((ctx) => configure.refreshUsage({ force: false }, ctx));
+		}
+	};
+
+	return (
+		<Popover.Root onOpenChange={handleOpenChange} open={popup.open}>
+			<Popover.Trigger
+				aria-label={t("usageBadgeTitle")}
+				className={styles.usageTrigger}
+				data-antigravity-usage-badge=""
+				title={t("usageBadgeTitle")}
+			>
+				<span aria-hidden="true" className={dotClass} />
+				<span>{lowestPct !== undefined ? `${lowestPct}%` : t("usageLabel")}</span>
+			</Popover.Trigger>
+			<Popover.Portal>
+				<Popover.Positioner side="top" sideOffset={8}>
+					<Popover.Popup className={styles.usagePopup}>
+						<div className={styles.usagePopupHeader}>
+							<span className={styles.usagePopupTitle}>{usage.planName || t("usageSectionTitle")}</span>
+							{configure && config.authMethod === "oauth-personal" ? (
+								<button
+									className={styles.usageRefreshBtn}
+									disabled={action.pending || usage.status === "loading"}
+									onClick={() => void action.run((ctx) => configure.refreshUsage({ force: true }, ctx))}
+									type="button"
+								>
+									<RefreshIcon size={13} />
+									<span>{usage.status === "loading" ? t("usageRefreshing") : t("usageRefresh")}</span>
+								</button>
+							) : null}
+						</div>
+
+						{usage.status === "unsupported" ? (
+							<div className={styles.usagePopupMeta}>{t("usageUnsupported")}</div>
+						) : usage.status === "error" && usage.error ? (
+							<ErrorLine text={usage.error} />
+						) : usage.groups.length === 0 ? (
+							<div className={styles.usagePopupMeta}>
+								{usage.status === "loading" ? t("usageRefreshing") : t("usageEmpty")}
+							</div>
+						) : (
+							<div className={styles.usagePopupGroups}>
+								{usage.groups.map((group) => (
+									<div className={styles.usagePopupGroup} key={group.id}>
+										{usage.groups.length > 1 || group.label !== "Quota" ? (
+											<div className={styles.usagePopupGroupTitle}>{group.label}</div>
+										) : null}
+										{group.buckets.map((bucket) => {
+											const pct = remainingPercent(bucket.remainingFraction);
+											const sev = usageSeverity(bucket.remainingFraction);
+											const fillClass =
+												sev === "critical"
+													? `${styles.usagePopupFill} ${styles.usagePopupFillCritical}`
+													: sev === "warn"
+														? `${styles.usagePopupFill} ${styles.usagePopupFillWarn}`
+														: styles.usagePopupFill;
+											const resetLabel = formatResetTime(bucket.resetTime, {
+												resetSoon: () => t("usageResetSoon"),
+												resetInMinutes: (m) => t("usageResetInMinutes", m),
+												resetInHours: (h, m) => t("usageResetInHours", h, m),
+												resetInDays: (d, h) => t("usageResetInDays", d, h),
+												resetAt: (time) => t("usageResetAt", time),
+											});
+											return (
+												<div className={styles.usagePopupBucket} key={`${group.id}:${bucket.id}`}>
+													<div className={styles.usagePopupBucketRow}>
+														<span>{bucket.label}</span>
+														<span className={styles.usagePopupBucketPct}>{t("usageRemaining", pct)}</span>
+													</div>
+													<div
+														aria-label={bucket.label}
+														aria-valuemax={100}
+														aria-valuemin={0}
+														aria-valuenow={pct}
+														className={styles.usagePopupTrack}
+														role="progressbar"
+													>
+														<div className={fillClass} style={{ width: `${pct}%` }} />
+													</div>
+													{resetLabel ? <span className={styles.usagePopupMeta}>{resetLabel}</span> : null}
+												</div>
+											);
+										})}
+									</div>
+								))}
+							</div>
+						)}
+
+						{usage.updatedAt > 0 ? (
+							<div className={styles.usagePopupMeta}>
+								{t("usageUpdatedAt", formatUpdatedClock(usage.updatedAt))}
+							</div>
+						) : null}
+					</Popover.Popup>
+				</Popover.Positioner>
+			</Popover.Portal>
+		</Popover.Root>
 	);
 }

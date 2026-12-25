@@ -12,6 +12,7 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { type KindServer, kindServer, refused } from "@earendil-works/pi-roam/v1/testing";
 import { prepareAgyEnv } from "../acp/auth.ts";
 import { redactText } from "../acp/protocol.ts";
+import { parseAgyUsageOutput } from "../acp/usage.ts";
 import { AntigravityConfigKind } from "../contract.ts";
 import { antigravityAcpPlugin } from "../plugin.ts";
 import acpServer from "../server.ts";
@@ -106,6 +107,19 @@ describe("antigravity.acp unified config, login & native ModelProvider", () => {
 			const marker = fs.readFileSync(path.join(tempProfileDir, "antigravity-acp", "logged_in"), "utf8");
 			assert.equal(marker.trim(), "ok:http://127.0.0.1:7897");
 
+			// Usage display defaults to disabled and stays idle until opted in.
+			assert.equal(ref.config!.value.showUsage, false);
+			assert.equal(ref.usage!.value.status, "idle");
+
+			await ref.updateSettings!({ showUsage: true }, ctx);
+			assert.equal(ref.config!.value.showUsage, true);
+			await ref.refreshUsage!({ force: false }, ctx);
+			assert.equal(ref.usage!.value.status, "ready");
+			assert.equal(ref.usage!.value.planName, "Google AI Pro");
+			assert.equal(ref.usage!.value.groups.length, 1);
+			assert.equal(ref.usage!.value.groups[0]?.buckets.length, 2);
+			assert.equal(ref.usage!.value.groups[0]?.buckets[0]?.remainingFraction, 0.72);
+
 			// Non-owner cannot reconfigure Antigravity, and sensitive config fields are redacted (P1-1).
 			const guest = await k.person("Guest");
 			await k.role(k.pi, cfgId, { kind: "person", person: guest.person }, "admin").catch(() => {});
@@ -115,6 +129,11 @@ describe("antigravity.acp unified config, login & native ModelProvider", () => {
 					assert.equal(guestRef.config.value.loginUrl, "");
 					assert.equal(guestRef.config.value.profileDir, "");
 					assert.equal(guestRef.config.value.resolvedBinary, "");
+				}
+				if (guestRef.usage) {
+					assert.equal(guestRef.usage.value.status, "idle");
+					assert.equal(guestRef.usage.value.planName, "");
+					assert.equal(guestRef.usage.value.groups.length, 0);
 				}
 				if (guestRef.refreshModels) {
 					await refused(guestRef.refreshModels({}, guestCtx), "forbidden", "ownerOnly");
@@ -143,12 +162,57 @@ describe("antigravity.acp unified config, login & native ModelProvider", () => {
 			await assert.rejects(() => ref.logout!(ctx), /agy logout/);
 			await ref.updateSettings!({ profileMode: "isolated" }, ctx);
 
+			// Turning off showUsage clears cached usage snapshot immediately.
+			await ref.updateSettings!({ showUsage: false }, ctx);
+			assert.equal(ref.usage!.value.status, "idle");
+			assert.equal(ref.usage!.value.groups.length, 0);
+
+			// Switching to API key while showUsage is enabled reports unsupported.
+			await ref.updateSettings!({ showUsage: true, authMethod: "gemini-api-key" }, ctx);
+			assert.equal(ref.usage!.value.status, "unsupported");
+			await ref.updateSettings!({ showUsage: false, authMethod: "oauth-personal" }, ctx);
+
 			// Logout clears isolated credentials and sets auth_required.
 			await ref.logout!(ctx);
 			assert.equal(ref.config!.value.status, "auth_required");
 			assert.equal(ref.info.value.status, "signInAgain");
 			assert.equal(fs.existsSync(path.join(tempProfileDir, "antigravity-acp", "logged_in")), false);
 		});
+	});
+
+	it("parses agy usage --json payloads defensively", () => {
+		const nested = parseAgyUsageOutput(
+			JSON.stringify({
+				command: {
+					data: {
+						tier_name: "Google AI Ultra",
+						groups: [
+							{
+								id: "claude",
+								display_name: "Claude",
+								buckets: [
+									{ id: "5h", window: "5h", remaining_fraction: 1.5, reset_time: "2026-12-25T15:00:00Z" },
+								],
+							},
+						],
+					},
+				},
+			}),
+		);
+		assert.equal(nested.planName, "Google AI Ultra");
+		assert.equal(nested.groups[0]?.buckets[0]?.remainingFraction, 1);
+
+		const usedOnly = parseAgyUsageOutput(
+			JSON.stringify({
+				buckets: [{ id: "daily", label: "Daily", used_fraction: 0.35 }],
+			}),
+		);
+		assert.equal(usedOnly.planName, "");
+		assert.equal(usedOnly.groups[0]?.id, "quota");
+		assert.equal(usedOnly.groups[0]?.buckets[0]?.remainingFraction, 0.65);
+
+		assert.throws(() => parseAgyUsageOutput("not json"));
+		assert.throws(() => parseAgyUsageOutput(""));
 	});
 
 	it("scopes env allowlist strictly by authMethod and redacts credentials/tokens (P2-3, P2-6)", () => {

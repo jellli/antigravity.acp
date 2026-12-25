@@ -78,14 +78,22 @@
 .modeBar {
 	display: inline-flex;
 	align-items: center;
-	gap: 2px;
+	align-self: center;
+	gap: 1px;
+}
+
+.modeTriggerBtn {
+	font: var(--semantic-typography-ui-secondary);
+	letter-spacing: var(--semantic-typography-ui-secondary-letter-spacing);
+	padding-inline: 5px;
+	min-block-size: 22px;
 }
 
 .modeTrigger {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
-	max-inline-size: 160px;
+	gap: 2px;
+	max-inline-size: 140px;
 }
 
 .modeTriggerDanger {
@@ -101,7 +109,8 @@
 .modeTriggerIcon {
 	display: inline-flex;
 	align-items: center;
-	opacity: 0.72;
+	margin-inline-end: -2px;
+	opacity: 0.65;
 	flex: none;
 }
 
@@ -155,11 +164,11 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 28px;
-	block-size: 28px;
+	inline-size: 22px;
+	block-size: 22px;
 	padding: 0;
 	border: none;
-	border-radius: 6px;
+	border-radius: var(--semantic-dimension-radius-small, 5px);
 	background: transparent;
 	color: var(--semantic-color-text-secondary, currentColor);
 	cursor: pointer;
@@ -184,15 +193,191 @@
 	outline-offset: 1px;
 }
 
+.usageTrigger {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-block-size: 22px;
+	padding: 0 5px;
+	border: none;
+	border-radius: var(--semantic-dimension-radius-small, 5px);
+	background: transparent;
+	color: var(--semantic-color-text-secondary, currentColor);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	line-height: 1;
+	cursor: pointer;
+	flex: none;
+	white-space: nowrap;
+	transition:
+		background-color 150ms ease-out,
+		color 150ms ease-out;
+}
+
+.usageTrigger:hover {
+	color: var(--semantic-color-text-primary, currentColor);
+	background: color-mix(in srgb, currentColor 7%, transparent);
+}
+
+.usageTrigger:focus-visible {
+	outline: 2px solid var(--semantic-color-accent-primary, #0ea5e9);
+	outline-offset: 1px;
+}
+
+.usageDot {
+	inline-size: 5px;
+	block-size: 5px;
+	border-radius: 999px;
+	background: #22c55e;
+	flex: none;
+}
+
+.usageDotWarn {
+	background: #f59e0b;
+}
+
+.usageDotCritical {
+	background: var(--semantic-color-icon-negative, #dc2626);
+}
+
+.usageDotIdle {
+	background: var(--semantic-color-text-secondary, #94a3b8);
+}
+
+.usagePopup {
+	inline-size: 272px;
+	max-inline-size: calc(100vw - 24px);
+	padding: 12px;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.usagePopupHeader {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.usagePopupTitle {
+	font-size: 12.5px;
+	font-weight: 600;
+	color: var(--semantic-color-text-primary, currentColor);
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.usageRefreshBtn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	min-block-size: 24px;
+	padding: 0 7px;
+	border: 1px solid var(--semantic-color-border-secondary, color-mix(in srgb, currentColor 14%, transparent));
+	border-radius: 6px;
+	background: transparent;
+	color: var(--semantic-color-text-secondary, currentColor);
+	font-family: inherit;
+	font-size: 11.5px;
+	font-weight: 500;
+	cursor: pointer;
+	flex: none;
+}
+
+.usageRefreshBtn:hover:not(:disabled) {
+	color: var(--semantic-color-text-primary, currentColor);
+	background: color-mix(in srgb, currentColor 6%, transparent);
+}
+
+.usageRefreshBtn:disabled {
+	opacity: 0.55;
+	cursor: default;
+}
+
+.usagePopupGroups {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.usagePopupGroup {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.usagePopupGroupTitle {
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--semantic-color-text-secondary, currentColor);
+}
+
+.usagePopupBucket {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.usagePopupBucketRow {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+	font-size: 12px;
+}
+
+.usagePopupBucketPct {
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	flex: none;
+}
+
+.usagePopupTrack {
+	inline-size: 100%;
+	block-size: 5px;
+	border-radius: 999px;
+	background: color-mix(in srgb, currentColor 10%, transparent);
+	overflow: hidden;
+}
+
+.usagePopupFill {
+	block-size: 100%;
+	border-radius: 999px;
+	background: #22c55e;
+	transition: width 180ms ease-out;
+}
+
+.usagePopupFillWarn {
+	background: #f59e0b;
+}
+
+.usagePopupFillCritical {
+	background: var(--semantic-color-icon-negative, #dc2626);
+}
+
+.usagePopupMeta {
+	font-size: 11px;
+	color: var(--semantic-color-text-secondary, currentColor);
+}
+
 @media (pointer: coarse) {
-	.settingsBtn {
-		inline-size: 36px;
-		block-size: 36px;
+	.settingsBtn,
+	.usageTrigger {
+		inline-size: auto;
+		min-inline-size: 32px;
+		block-size: 32px;
 	}
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.settingsBtn {
+	.settingsBtn,
+	.usageTrigger,
+	.usagePopupFill {
 		transition: none;
 	}
 }

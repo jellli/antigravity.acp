@@ -19,6 +19,7 @@ import {
 	type AntigravityConfigId,
 	AntigravityConfigKind,
 	type ConfigSnapshot,
+	type UsageSnapshot,
 } from "../contract.ts";
 import { antigravityAcpPlugin } from "../plugin.ts";
 import acpWeb from "../web.tsx";
@@ -33,6 +34,7 @@ function sampleConfig(overrides: Partial<ConfigSnapshot> = {}): ConfigSnapshot {
 		proxyUrl: "",
 		binaryPath: "",
 		sandbox: false,
+		showUsage: false,
 		defaultModel: "",
 		defaultThinking: "",
 		defaultMode: "default",
@@ -48,6 +50,17 @@ function sampleConfig(overrides: Partial<ConfigSnapshot> = {}): ConfigSnapshot {
 		loginUrl: "",
 		loginError: "",
 		checkedAt: epochOf(1_700_000_000_000),
+		...overrides,
+	};
+}
+
+function sampleUsage(overrides: Partial<UsageSnapshot> = {}): UsageSnapshot {
+	return {
+		status: "idle",
+		planName: "",
+		groups: [],
+		error: "",
+		updatedAt: epochOf(0),
 		...overrides,
 	};
 }
@@ -77,12 +90,14 @@ describe("antigravity.acp settings page", () => {
 
 	it("starts Google sign-in and submits authorization code from the Settings page", async () => {
 		const configValue = standInValue(sampleConfig());
+		const usageValue = standInValue(sampleUsage());
 		const modelsList = standInRows("antigravity-models", ModelRows, []);
 		let started = 0;
 		let submittedCode = "";
 
 		const configThing = standIn(AntigravityConfigKind, ({ self }) => ({
 			config: () => configValue.watch(self),
+			usage: () => usageValue.watch(self),
 			modes: constant([
 				{ value: "default", name: "Default" },
 				{ value: "allow-all", name: "Allow everything (YOLO)" },
@@ -121,6 +136,7 @@ describe("antigravity.acp settings page", () => {
 				return null;
 			},
 			checkConnection: async () => null,
+			refreshUsage: async () => null,
 			updateSettings: async () => null,
 			cancelLogin: async () => null,
 			logout: async () => null,
@@ -182,5 +198,85 @@ describe("antigravity.acp settings page", () => {
 			if (!ready) throw new Error("not ready yet");
 			return ready;
 		});
+	});
+
+	it("renders Settings cleanly without a Settings quota card when showUsage is enabled", async () => {
+		const configValue = standInValue(sampleConfig({ status: "ready", showUsage: true }));
+		const usageValue = standInValue(
+			sampleUsage({
+				status: "ready",
+				planName: "Google AI Pro",
+				updatedAt: epochOf(1_700_000_000_000),
+				groups: [
+					{
+						id: "gemini",
+						label: "Gemini",
+						buckets: [{ id: "5h", label: "5-hour window", window: "5h", remainingFraction: 0.72, resetTime: "" }],
+					},
+				],
+			}),
+		);
+		const modelsList = standInRows("antigravity-models", ModelRows, []);
+
+		const configThing = standIn(AntigravityConfigKind, ({ self }) => ({
+			config: () => configValue.watch(self),
+			usage: () => usageValue.watch(self),
+			modes: constant([{ value: "default", name: "Default" }]),
+			mode: constant("default"),
+			info: constant({
+				providerType: ANTIGRAVITY_PROVIDER_TYPE,
+				providerName: "Antigravity",
+				method: "oauth" as const,
+				status: "signedIn" as const,
+				catalog: { kind: "listed" as const },
+			}),
+			models: modelsList.list(self, "models").value,
+			modelsRefreshedAt: constant({ kind: "never" as const }),
+			promptCache: constant({ retention: "short" as const, warm: false }),
+			startLogin: async () => null,
+			submitLoginCode: async () => null,
+			checkConnection: async () => null,
+			refreshUsage: async () => null,
+			updateSettings: async () => null,
+			cancelLogin: async () => null,
+			logout: async () => null,
+			setMode: async () => null,
+			learned: async () => null,
+			authorize: async () => ({ auth: { apiKey: "none" } }),
+			signInAgain: async () => null,
+			refreshModels: async () => null,
+			setPromptCache: async () => ({ retention: "short" as const, warm: false }),
+		}));
+
+		standIns = await pageStandIns(
+			{
+				facets: [{ name: antigravityAcpPlugin.name, facet: acpWeb }],
+				kinds: [AntigravityConfigKind],
+				tree: {
+					workspace: PI_ID,
+					name: "Pi",
+					kind: Pi.name,
+					things: [
+						{
+							thing: CFG_ID,
+							kind: AntigravityConfigKind.name,
+							name: "Antigravity",
+							ticks: ["configure"],
+						},
+					],
+				},
+				serve: [modelsList, configThing],
+			},
+			context,
+		);
+
+		standIns.render(<SettingsHarness />);
+
+		await waitFor(() => {
+			const ready = document.querySelector('[data-antigravity-config-status="ready"]');
+			if (!ready) throw new Error("settings page not ready");
+			return ready;
+		});
+		assert.equal(document.querySelector("[data-antigravity-usage-section]"), null);
 	});
 });

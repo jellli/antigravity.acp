@@ -1,5 +1,5 @@
 // Server facet for `antigravity.acp`:
-// - Persists unified global settings (`GlobalSettingsDoc` v1) & runs in-app Google sign-in (`agy acp --login`)
+// - Persists unified global settings (`GlobalSettingsDoc` v2) & runs in-app Google sign-in (`agy acp --login`)
 // - Probes live `agy` capabilities (models, thinking levels, modes) and exposes them as a native Pi Roam `ModelProvider`
 // - Enforces strict single-owner access (`OwnerAccess` + `ShareList`) for Google Antigravity ToS compliance
 
@@ -23,6 +23,7 @@ import {
 	NO_THING,
 	num,
 	obj,
+	opt,
 	type PiRoamPrincipal,
 	type Reference,
 	type SessionId,
@@ -45,6 +46,7 @@ import {
 	validateProxyUrl,
 } from "./acp/auth.ts";
 import { redactText } from "./acp/protocol.ts";
+import { fetchAgyUsage } from "./acp/usage.ts";
 import {
 	ACP_LAUNCH_ENV,
 	ALLOW_ALL_MODE,
@@ -60,6 +62,8 @@ import {
 	LaunchPayload,
 	ProfileMode,
 	type SelectOption,
+	type UsageSnapshot,
+	UsageSnapshot as UsageSnapshotSchema,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { antigravityAcpPlugin } from "./plugin.ts";
@@ -90,6 +94,7 @@ const StoredGlobalSettings = obj({
 	proxyUrl: str(),
 	binaryPath: str(),
 	sandbox: bool(),
+	showUsage: opt(bool()),
 	defaultModel: str(),
 	defaultThinking: str(),
 	defaultMode: str(),
@@ -98,18 +103,50 @@ type StoredGlobalSettings = Static<typeof StoredGlobalSettings>;
 
 const GlobalSettingsDoc = antigravityAcpPlugin.document("global-settings", {
 	schema: StoredGlobalSettings,
-	version: 1,
+	version: 2,
 	initial: (): StoredGlobalSettings => ({
 		authMethod: "oauth-personal",
 		profileMode: "isolated",
 		proxyUrl: "",
 		binaryPath: "",
 		sandbox: false,
+		showUsage: false,
 		defaultModel: "",
 		defaultThinking: "",
 		defaultMode: "",
 	}),
+	migrate: (old: Record<string, unknown>, from: number): StoredGlobalSettings => {
+		if (from !== 1) {
+			throw new Error(`antigravity.acp.global-settings: no migration from version ${from}`);
+		}
+		const authMethod = old.authMethod;
+		const profileMode = old.profileMode;
+		return {
+			authMethod:
+				authMethod === "oauth-personal" || authMethod === "gemini-api-key" || authMethod === "agent-platform"
+					? authMethod
+					: "oauth-personal",
+			profileMode: profileMode === "isolated" || profileMode === "system" ? profileMode : "isolated",
+			proxyUrl: typeof old.proxyUrl === "string" ? old.proxyUrl : "",
+			binaryPath: typeof old.binaryPath === "string" ? old.binaryPath : "",
+			sandbox: old.sandbox === true,
+			showUsage: old.showUsage === true,
+			defaultModel: typeof old.defaultModel === "string" ? old.defaultModel : "",
+			defaultThinking: typeof old.defaultThinking === "string" ? old.defaultThinking : "",
+			defaultMode: typeof old.defaultMode === "string" ? old.defaultMode : "",
+		};
+	},
 });
+
+const USAGE_CACHE_TTL_MS = 60_000;
+
+const INITIAL_USAGE_SNAPSHOT: UsageSnapshot = {
+	status: "idle",
+	planName: "",
+	groups: [],
+	error: "",
+	updatedAt: epochOf(0),
+};
 
 interface RuntimeStatusState {
 	readonly status: ConfigSnapshot["status"];
@@ -152,13 +189,15 @@ const AntigravityModels = antigravityAcpPlugin.local("provider-models", {
 });
 
 const AcpRuntime = antigravityAcpPlugin.local("runtime", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		config: ConfigSnapshotSchema,
+		usage: UsageSnapshotSchema,
 		modelSizes: map(num()),
 		updateSettings: method(ConfigSettingsPatch),
 		checkConnection: method(),
+		refreshUsage: method(obj({ force: bool() })),
 		startLogin: method(),
 		submitLoginCode: method(obj({ code: str() })),
 		cancelLogin: method(),
@@ -227,6 +266,10 @@ function redactConfigForNonOwner(cfg: ConfigSnapshot): ConfigSnapshot {
 	};
 }
 
+function redactUsageForNonOwner(): UsageSnapshot {
+	return INITIAL_USAGE_SNAPSHOT;
+}
+
 function resolveProfileDir(serverDataDir: string | undefined): string {
 	const override = process.env.ANTIGRAVITY_ACP_PROFILE_DIR?.trim();
 	if (override) return override;
@@ -245,6 +288,7 @@ function buildConfigSnapshot(
 		proxyUrl: settings.proxyUrl,
 		binaryPath: settings.binaryPath,
 		sandbox: settings.sandbox,
+		showUsage: settings.showUsage === true,
 		defaultModel: settings.defaultModel,
 		defaultThinking: settings.defaultThinking,
 		defaultMode: settings.defaultMode,
@@ -269,6 +313,8 @@ function serveRuntime(host: FacetHost<PiRoamPrincipal>): void {
 		let loginFlow: AgyCodeLoginFlow | undefined;
 		let probeInFlight: Promise<void> | undefined;
 		let probeAbort: AbortController | undefined;
+		let usageInFlight: Promise<void> | undefined;
+		let usageAbort: AbortController | undefined;
 
 		let serverDataDir: string | undefined;
 		try {
@@ -280,6 +326,7 @@ function serveRuntime(host: FacetHost<PiRoamPrincipal>): void {
 
 		const settingsDoc = self.document(GlobalSettingsDoc);
 		const runtimeStatus = self.writable<RuntimeStatusState>(INITIAL_RUNTIME_STATUS);
+		const usageState = self.writable<UsageSnapshot>(INITIAL_USAGE_SNAPSHOT);
 		const modelSizes = self.writable<Record<string, number>>({});
 
 		const config = self.derive([settingsDoc, runtimeStatus], ([settings, status]) =>
@@ -330,6 +377,65 @@ function serveRuntime(host: FacetHost<PiRoamPrincipal>): void {
 			return probeInFlight;
 		};
 
+		const runUsageRefresh = async (force: boolean): Promise<void> => {
+			if (usageInFlight) return usageInFlight;
+			const s = settingsDoc.value;
+			if (s.showUsage !== true) {
+				usageState.set(INITIAL_USAGE_SNAPSHOT);
+				return;
+			}
+			if (s.authMethod !== "oauth-personal") {
+				usageState.set({
+					status: "unsupported",
+					planName: "",
+					groups: [],
+					error: "",
+					updatedAt: epochNow(),
+				});
+				return;
+			}
+			const current = usageState.value;
+			if (
+				!force &&
+				current.status === "ready" &&
+				current.updatedAt > 0 &&
+				Date.now() - current.updatedAt < USAGE_CACHE_TTL_MS
+			) {
+				return;
+			}
+			const controller = new AbortController();
+			usageAbort = controller;
+			const prev = usageState.value;
+			usageState.set({ ...prev, status: "loading", error: "" });
+			const work = (async () => {
+				const result = await fetchAgyUsage(currentBaseEnv(), {
+					profileMode: s.profileMode,
+					profileDir,
+					proxyUrl: s.proxyUrl,
+					binaryPath: s.binaryPath,
+					authMethod: s.authMethod,
+					signal: controller.signal,
+				});
+				if (controller.signal.aborted) return;
+				if (result.status === "idle") {
+					usageState.set(prev);
+					return;
+				}
+				usageState.set({
+					status: result.status,
+					planName: result.planName,
+					groups: result.groups,
+					error: result.error,
+					updatedAt: epochNow(),
+				});
+			})();
+			usageInFlight = work.finally(() => {
+				if (usageAbort === controller) usageAbort = undefined;
+				usageInFlight = undefined;
+			});
+			return usageInFlight;
+		};
+
 		self.contribute(ShellVariableFollowers, [
 			{
 				follower: antigravityAcpPlugin.id("shell-env"),
@@ -354,6 +460,8 @@ function serveRuntime(host: FacetHost<PiRoamPrincipal>): void {
 			} finally {
 				probeAbort?.abort();
 				probeAbort = undefined;
+				usageAbort?.abort();
+				usageAbort = undefined;
 				loginFlow?.cancel();
 				loginFlow = undefined;
 			}
@@ -361,6 +469,7 @@ function serveRuntime(host: FacetHost<PiRoamPrincipal>): void {
 
 		return {
 			config,
+			usage: self.derive([usageState], ([u]) => u),
 			modelSizes: self.derive([modelSizes], ([m]) => m),
 			recordModelSize: async ({ model, size }) => {
 				if (!Number.isSafeInteger(size) || size < 1) return null;
@@ -405,15 +514,37 @@ function serveRuntime(host: FacetHost<PiRoamPrincipal>): void {
 					if (normalizedProxy !== undefined) draft.proxyUrl = normalizedProxy;
 					if (patch.binaryPath !== undefined) draft.binaryPath = patch.binaryPath.trim();
 					if (patch.sandbox !== undefined) draft.sandbox = patch.sandbox;
+					if (patch.showUsage !== undefined) draft.showUsage = patch.showUsage;
 					if (patch.defaultModel !== undefined) draft.defaultModel = patch.defaultModel;
 					if (patch.defaultThinking !== undefined) draft.defaultThinking = patch.defaultThinking;
 					if (patch.defaultMode !== undefined) draft.defaultMode = patch.defaultMode;
 					return null;
 				}, ctx);
+				if (patch.showUsage === false) {
+					usageAbort?.abort();
+					usageAbort = undefined;
+					usageState.set(INITIAL_USAGE_SNAPSHOT);
+				} else if (patch.authMethod !== undefined && patch.authMethod !== "oauth-personal") {
+					usageAbort?.abort();
+					usageAbort = undefined;
+					if (settingsDoc.value.showUsage === true) {
+						usageState.set({
+							status: "unsupported",
+							planName: "",
+							groups: [],
+							error: "",
+							updatedAt: epochNow(),
+						});
+					}
+				}
 				return null;
 			},
 			checkConnection: async () => {
 				await runProbe();
+				return null;
+			},
+			refreshUsage: async ({ force }) => {
+				await runUsageRefresh(force);
 				return null;
 			},
 			startLogin: async () => {
@@ -497,6 +628,9 @@ function serveRuntime(host: FacetHost<PiRoamPrincipal>): void {
 					sandbox: s.sandbox,
 				});
 				clearIsolatedCredentials(profileDir);
+				usageAbort?.abort();
+				usageAbort = undefined;
+				usageState.set(INITIAL_USAGE_SNAPSHOT);
 				patchStatus({
 					status: "auth_required",
 					statusDetail: "",
@@ -557,6 +691,22 @@ export default defineFacet((host, facet) => {
 	serveRequestTypes(facet, [AntigravityPermissionRequest]);
 
 	thingServer(host, AntigravityConfigKind, {
+		// Version 1 holders (providers' model rows, existing pages/workers during a hot reload) keep binding.
+		accepts: {
+			1: {
+				state: {
+					config: (current) => {
+						const { showUsage: _showUsage, ...rest } = current;
+						return rest;
+					},
+				},
+				methods: {
+					updateSettings: {
+						args: (old) => old,
+					},
+				},
+			},
+		},
 		implement: ({ thing, caller, self }) => {
 			const runtime = self.get(AcpRuntime, {});
 			const ownerAccess =
@@ -584,8 +734,18 @@ export default defineFacet((host, facet) => {
 							)
 						: self.derive([runtime.config], ([cfg]) => redactConfigForNonOwner(cfg));
 
+			const visibleUsage =
+				caller.kind === "server"
+					? runtime.usage
+					: caller.kind === "person" && ownerAccess
+						? self.derive([runtime.usage, ownerAccess.owner], ([usage, isOwner]) =>
+								isOwner === true ? usage : redactUsageForNonOwner(),
+							)
+						: self.derive([runtime.usage], () => redactUsageForNonOwner());
+
 			return {
 				config: () => visibleConfig,
+				usage: () => visibleUsage,
 				modes: self.derive([runtime.config], ([cfg]) => {
 					const base = cfg.modes.length > 0 ? cfg.modes : [{ value: "default", name: "Default" }];
 					const deduped = base.filter((m) => m.value !== ALLOW_ALL_MODE);
@@ -652,6 +812,11 @@ export default defineFacet((host, facet) => {
 				checkConnection: async (ctx) => {
 					await checkOwner(ctx);
 					await runtime.checkConnection(ctx);
+					return null;
+				},
+				refreshUsage: async ({ force }, ctx) => {
+					await checkOwner(ctx);
+					await runtime.refreshUsage({ force }, ctx);
 					return null;
 				},
 				startLogin: async (ctx) => {

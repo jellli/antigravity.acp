@@ -9,6 +9,7 @@ import {
 	EpochMs,
 	type IdOf,
 	method,
+	nul,
 	num,
 	obj,
 	oneOf,
@@ -33,13 +34,42 @@ export type ConfigStatus = Static<typeof ConfigStatus>;
 export const LoginPhase = oneOf("idle", "starting", "waiting_code", "verifying", "error");
 export type LoginPhase = Static<typeof LoginPhase>;
 
+export const UsageStatus = oneOf("idle", "loading", "ready", "unsupported", "error");
+export type UsageStatus = Static<typeof UsageStatus>;
+
+export const UsageBucket = obj({
+	id: str(),
+	label: str(),
+	window: str(),
+	remainingFraction: num(),
+	resetTime: str(),
+});
+export type UsageBucket = Static<typeof UsageBucket>;
+
+export const UsageGroup = obj({
+	id: str(),
+	label: str(),
+	buckets: arr(UsageBucket),
+});
+export type UsageGroup = Static<typeof UsageGroup>;
+
+export const UsageSnapshot = obj({
+	status: UsageStatus,
+	planName: str(),
+	groups: arr(UsageGroup),
+	error: str(),
+	updatedAt: EpochMs,
+});
+export type UsageSnapshot = Static<typeof UsageSnapshot>;
+
 export const SelectOption = obj({
 	value: str(),
 	name: str(),
 });
 export type SelectOption = Static<typeof SelectOption>;
 
-export const ConfigSnapshot = obj({
+/** Version 1 config snapshot (kept so older holders of `antigravity.acp.config` v1 keep binding). */
+const ConfigSnapshotV1 = obj({
 	authMethod: AuthMethod,
 	profileMode: ProfileMode,
 	proxyUrl: str(),
@@ -61,7 +91,43 @@ export const ConfigSnapshot = obj({
 	loginError: str(),
 	checkedAt: EpochMs,
 });
+
+export const ConfigSnapshot = obj({
+	authMethod: AuthMethod,
+	profileMode: ProfileMode,
+	proxyUrl: str(),
+	binaryPath: str(),
+	sandbox: bool(),
+	showUsage: bool(),
+	defaultModel: str(),
+	defaultThinking: str(),
+	defaultMode: str(),
+	status: ConfigStatus,
+	statusDetail: str(),
+	agentVersion: str(),
+	resolvedBinary: str(),
+	profileDir: str(),
+	models: arr(SelectOption),
+	thinkingOptions: arr(SelectOption),
+	modes: arr(SelectOption),
+	loginPhase: LoginPhase,
+	loginUrl: str(),
+	loginError: str(),
+	checkedAt: EpochMs,
+});
 export type ConfigSnapshot = Static<typeof ConfigSnapshot>;
+
+/** Version 1 settings patch (kept so older holders of `antigravity.acp.config` v1 keep binding). */
+const ConfigSettingsPatchV1 = obj({
+	authMethod: opt(AuthMethod),
+	profileMode: opt(ProfileMode),
+	proxyUrl: opt(str({ max: 1_024 })),
+	binaryPath: opt(str({ max: 4_096 })),
+	sandbox: opt(bool()),
+	defaultModel: opt(str({ max: 256 })),
+	defaultThinking: opt(str({ max: 64 })),
+	defaultMode: opt(str({ max: 64 })),
+});
 
 export const ConfigSettingsPatch = obj({
 	authMethod: opt(AuthMethod),
@@ -69,6 +135,7 @@ export const ConfigSettingsPatch = obj({
 	proxyUrl: opt(str({ max: 1_024 })),
 	binaryPath: opt(str({ max: 4_096 })),
 	sandbox: opt(bool()),
+	showUsage: opt(bool()),
 	defaultModel: opt(str({ max: 256 })),
 	defaultThinking: opt(str({ max: 64 })),
 	defaultMode: opt(str({ max: 64 })),
@@ -125,21 +192,21 @@ export const AntigravityPermissionRequest = antigravityAcpPlugin.request("permis
 });
 
 /**
- * Unified global Antigravity configuration, in-app login, AND native Pi Roam `ModelProvider`.
- * Seeded once in Pi so Antigravity models appear natively in Pi Roam's standard Model Picker.
+ * Version 1 of the unified global Antigravity configuration kind (kept as the history base so existing
+ * holders built against v1 keep binding after version 2 adds usage display).
  */
-export const AntigravityConfigKind = antigravityAcpPlugin.thing("config", {
+export const AntigravityConfigKindV1 = antigravityAcpPlugin.thing("config", {
 	implements: ModelProvider,
 	version: 1,
 	seed: { name: "Antigravity", input: {} },
 	input: obj({}),
 	state: {
-		config: ConfigSnapshot,
+		config: ConfigSnapshotV1,
 		modes: arr(SelectOption),
 		mode: str(),
 	},
 	methods: {
-		updateSettings: method(ConfigSettingsPatch),
+		updateSettings: method(ConfigSettingsPatchV1),
 		checkConnection: method(),
 		startLogin: method(),
 		submitLoginCode: method(obj({ code: str({ min: 1, max: 4_096 }) })),
@@ -172,6 +239,33 @@ export const AntigravityConfigKind = antigravityAcpPlugin.thing("config", {
 		},
 	},
 });
+
+/**
+ * Unified global Antigravity configuration, in-app login, AND native Pi Roam `ModelProvider`.
+ * Seeded once in Pi so Antigravity models appear natively in Pi Roam's standard Model Picker.
+ * Version 2 adds `showUsage` on the config snapshot, the `usage` state and `refreshUsage`.
+ */
+export const AntigravityConfigKind = AntigravityConfigKindV1.evolve((e) =>
+	e
+		.state("config", ConfigSnapshot)
+		.addState("usage", UsageSnapshot)
+		.args("updateSettings", ConfigSettingsPatch)
+		.addMethod("refreshUsage", obj({ force: bool() }), nul())
+		.changeTick("configure", {
+			gives: [
+				"config",
+				"usage",
+				"updateSettings",
+				"checkConnection",
+				"refreshUsage",
+				"startLogin",
+				"submitLoginCode",
+				"cancelLogin",
+				"logout",
+				"setMode",
+			],
+		}),
+);
 
 export type AntigravityConfigId = IdOf<typeof AntigravityConfigKind>;
 export const AntigravityConfigId = str<AntigravityConfigId>();

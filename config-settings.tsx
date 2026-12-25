@@ -134,6 +134,7 @@ export function AntigravityGlobalSettings({
 	const [proxyUrl, setProxyUrl] = useState(config.proxyUrl);
 	const [binaryPath, setBinaryPath] = useState(config.binaryPath);
 	const [sandbox, setSandbox] = useState(config.sandbox);
+	const [showUsage, setShowUsage] = useState(config.showUsage);
 	const [defaultModel, setDefaultModel] = useState(config.defaultModel);
 	const [defaultThinking, setDefaultThinking] = useState(config.defaultThinking);
 	const [defaultMode, setDefaultMode] = useState(config.defaultMode);
@@ -147,6 +148,7 @@ export function AntigravityGlobalSettings({
 		setProxyUrl(config.proxyUrl);
 		setBinaryPath(config.binaryPath);
 		setSandbox(config.sandbox);
+		setShowUsage(config.showUsage);
 		setDefaultModel(config.defaultModel);
 		setDefaultThinking(config.defaultThinking);
 		setDefaultMode(config.defaultMode);
@@ -156,6 +158,7 @@ export function AntigravityGlobalSettings({
 		config.proxyUrl,
 		config.binaryPath,
 		config.sandbox,
+		config.showUsage,
 		config.defaultModel,
 		config.defaultThinking,
 		config.defaultMode,
@@ -167,6 +170,7 @@ export function AntigravityGlobalSettings({
 		proxyUrl.trim() !== config.proxyUrl ||
 		binaryPath.trim() !== config.binaryPath ||
 		sandbox !== config.sandbox ||
+		showUsage !== config.showUsage ||
 		defaultModel !== config.defaultModel ||
 		defaultThinking !== config.defaultThinking ||
 		defaultMode !== config.defaultMode;
@@ -187,6 +191,7 @@ export function AntigravityGlobalSettings({
 		setProxyUrl(config.proxyUrl);
 		setBinaryPath(config.binaryPath);
 		setSandbox(config.sandbox);
+		setShowUsage(config.showUsage);
 		setDefaultModel(config.defaultModel);
 		setDefaultThinking(config.defaultThinking);
 		setDefaultMode(config.defaultMode);
@@ -203,6 +208,7 @@ export function AntigravityGlobalSettings({
 					proxyUrl: proxyUrl.trim(),
 					binaryPath: binaryPath.trim(),
 					sandbox,
+					showUsage,
 					defaultModel,
 					defaultThinking,
 					defaultMode,
@@ -471,6 +477,7 @@ export function AntigravityGlobalSettings({
 									value={defaultMode}
 								/>
 								<SwitchRow checked={sandbox} label={t("settingsSandbox")} onChange={setSandbox} />
+								<SwitchRow checked={showUsage} label={t("settingsShowUsage")} onChange={setShowUsage} />
 							</>
 						) : (
 							<>
@@ -481,10 +488,15 @@ export function AntigravityGlobalSettings({
 									label={t("settingsSandbox")}
 									value={sandbox ? t("cfgSandboxOn") : t("cfgSandboxOff")}
 								/>
+								<ValueRow
+									label={t("settingsShowUsage")}
+									value={showUsage ? t("cfgSandboxOn") : t("cfgSandboxOff")}
+								/>
 							</>
 						)}
 					</RowList>
 				</div>
+				{!showUsage ? <RowNote>{t("usageDisabledNote")}</RowNote> : null}
 				{defaultMode === ALLOW_ALL_MODE ? (
 					<div className={styles.inlineHint}>
 						<span aria-hidden="true" className={styles.inlineHintIcon}>

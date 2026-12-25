@@ -10,6 +10,46 @@ if (args[0] === "--version") {
 	process.stdout.write("1.6.3\n");
 	process.exit(0);
 }
+if (args[0] === "usage") {
+	const homeDir = process.env.HOME || "";
+	const marker = homeDir ? path.join(homeDir, ".gemini", "antigravity-cli", "logged_in") : "";
+	if (!marker || !fs.existsSync(marker)) {
+		process.stderr.write("Error: Please sign in to view account usage.\n");
+		process.exit(1);
+	}
+	process.stdout.write(
+		JSON.stringify({
+			command: {
+				data: {
+					plan: "Google AI Pro",
+					groups: [
+						{
+							id: "gemini",
+							label: "Gemini",
+							buckets: [
+								{
+									id: "5h",
+									label: "5-hour window",
+									window: "5h",
+									remaining_fraction: 0.72,
+									reset_time: new Date(Date.now() + 90 * 60_000).toISOString(),
+								},
+								{
+									id: "weekly",
+									label: "Weekly window",
+									window: "weekly",
+									remaining_fraction: 0.2,
+									reset_time: new Date(Date.now() + 3 * 24 * 60 * 60_000).toISOString(),
+								},
+							],
+						},
+					],
+				},
+			},
+		}),
+	);
+	process.exit(0);
+}
 if (args[0] !== "acp") {
 	process.stderr.write(`Unexpected args: ${args.join(" ")}\n`);
 	process.exit(1);
