@@ -1,0 +1,234 @@
+// Native Pi Roam UI components for the ACP-to-Stream chat bridge:
+// - `antigravityStepCard`: renders `agy acp` tool calls & colored diffs inside Pi Roam's native Transcript
+// - `AntigravityPermissionForm`: renders `agy acp` approval requests natively inside chat & Inbox
+// - `NativeChatModePicker`: renders the permission mode dropdown + quick Settings button beside the Model Picker
+
+import { Button, Dropdown } from "@earendil-works/elanor-react";
+import { checkValue, PI_WORKSPACE, type Static, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { ConversationChoice } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	ErrorLine,
+	type RequestFormProps,
+	SettingsIcon,
+	useAction,
+	useHeld,
+	useLinks,
+	useMessages,
+	usePopup,
+	useThing,
+	useThings,
+	useWorkspace,
+} from "@earendil-works/pi-roam/v1/web";
+import type {
+	CardCall,
+	ComposerButtonProps,
+	Label,
+	ToolCall,
+	ToolCard,
+} from "@earendil-works/pi-roam/v1/web/transcript";
+import { useMemo, useState } from "react";
+import {
+	ALLOW_ALL_MODE,
+	type AntigravityConfigId,
+	AntigravityConfigKind,
+	type AntigravityPermissionRequest,
+	StepArgs,
+	type StepToolKind,
+} from "../contract.ts";
+import { messages } from "../messages.ts";
+import styles from "./native-ui.module.css";
+
+const STEP_KIND_MAP = {
+	read: "read",
+	edit: "edit",
+	run: "command",
+	search: "search",
+	other: "tool",
+} as const satisfies Record<StepToolKind, Label["kind"]>;
+
+function parseStepArgs({ args }: CardCall): StepArgs | undefined {
+	return args.kind === "object" && checkValue(StepArgs, args.value) === undefined
+		? (args.value as StepArgs)
+		: undefined;
+}
+
+function looksLikeDiff(text: string): boolean {
+	return text.includes("\n--- ") || text.startsWith("--- ") || text.includes("\n+++ ");
+}
+
+export const antigravityStepCard: ToolCard = {
+	describe: (call: CardCall): Label => {
+		const args = parseStepArgs(call);
+		const title = args?.title ?? "";
+		return title === ""
+			? { kind: "tool", verb: messages.message("stepDefaultLabel") }
+			: { kind: STEP_KIND_MAP[args?.kind ?? "other"], verb: messages.message("stepRunning", title), object: title };
+	},
+	summary: (count: number) => ({ message: messages.message("stepSummary", count), count }),
+	input: () => null,
+	detail: ({ call }: { call: ToolCall }) => {
+		if (!call.output) return null;
+		if (looksLikeDiff(call.output)) {
+			return (
+				<div className={styles.diffBox}>
+					{call.output.split("\n").map((line, i) => {
+						const cls =
+							line.startsWith("+") && !line.startsWith("+++")
+								? styles.diffAdd
+								: line.startsWith("-") && !line.startsWith("---")
+									? styles.diffDel
+									: line.startsWith("---") || line.startsWith("+++") || line.startsWith("@@")
+										? styles.diffMeta
+										: styles.diffLine;
+						return (
+							<div className={cls} key={`${i}-${line.slice(0, 16)}`}>
+								{line || " "}
+							</div>
+						);
+					})}
+				</div>
+			);
+		}
+		return <pre className={styles.toolPre}>{call.output}</pre>;
+	},
+};
+
+type PermFormProps = RequestFormProps<
+	Static<typeof AntigravityPermissionRequest.input>,
+	Static<typeof AntigravityPermissionRequest.answer>
+>;
+
+export function AntigravityPermissionForm(form: PermFormProps) {
+	const { input, canAnswer, pending, refreshing, status } = form;
+	const { title, detail, answers } = input;
+	const [error, setError] = useState<string>();
+	const warnings = answers.map((a) => a.warning).filter((w): w is string => Boolean(w));
+
+	return (
+		<div data-antigravity-native-permission={status} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+			{status === "open" && detail && detail !== title ? <pre className={styles.toolPre}>{detail}</pre> : null}
+			{status === "open" && warnings.length > 0 ? (
+				<div className={styles.permissionWarning}>{warnings.join(" ")}</div>
+			) : null}
+			{error ? <ErrorLine text={error} /> : null}
+			{status === "open" ? (
+				<div className={styles.permissionActions}>
+					{answers.map(({ id, name, allows }) => (
+						<Button
+							density="compact"
+							disabled={!canAnswer || pending || refreshing}
+							hierarchy={allows ? "primary" : "secondary"}
+							key={id}
+							onClick={() => {
+								setError(undefined);
+								void form.answer({ choice: id }).catch((err: unknown) => {
+									setError(err instanceof Error ? err.message : String(err));
+								});
+							}}
+						>
+							{name}
+						</Button>
+					))}
+				</div>
+			) : null}
+		</div>
+	);
+}
+
+const CHOICE_MODEL = ["model"] as const;
+const CONFIG_MODES = ["mode", "modes"] as const;
+const WORKSPACE_INFO = ["info"] as const;
+const SETTINGS_FACE = { kind: "settings" } as const;
+
+export function NativeChatModePicker({ where: { workspace, session, conversation } }: ComposerButtonProps) {
+	const params = useMemo(
+		() => (session === undefined || conversation === undefined ? undefined : { session, conversation }),
+		[session, conversation],
+	);
+	const choice = useHeld(ConversationChoice, params, CHOICE_MODEL);
+	const providerId = choice.kind === "ready" ? choice.held.data.model?.provider : undefined;
+	const configs = useThings(workspace, { kind: AntigravityConfigKind });
+	const matched = configs.kind === "ready" ? configs.rows.find((row) => row.thing === providerId) : undefined;
+	if (!matched) return null;
+	return <ModePickerControl thing={matched.thing as AntigravityConfigId} workspace={workspace} />;
+}
+
+function ModePickerControl({
+	workspace,
+	thing,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly thing: AntigravityConfigId;
+}) {
+	const { t } = useMessages(messages);
+	const links = useLinks();
+	const popup = usePopup();
+	const hold = useThing(AntigravityConfigKind, workspace, thing, CONFIG_MODES);
+	const piHold = useWorkspace(PI_WORKSPACE, WORKSPACE_INFO);
+	const piWorkspace = piHold.kind === "ready" ? piHold.held.data.info.workspace : undefined;
+	const action = useAction(hold.kind === "ready" ? hold.held : undefined);
+
+	if (hold.kind !== "ready") return null;
+	const { mode, modes } = hold.held.data;
+	const configure = hold.held.can.configure;
+	if (modes.length === 0) return null;
+
+	const labelOf = (entry: { readonly value: string; readonly name: string }) => {
+		if (entry.value === ALLOW_ALL_MODE) return t("modeAllowAll");
+		if (entry.value === "default") return t("modeAskDefault");
+		return entry.name;
+	};
+	const current = modes.find((m) => m.value === mode);
+
+	return (
+		<span style={{ display: "inline-flex", alignItems: "center", gap: 2 }}>
+			<Dropdown.Root
+				disabled={configure === undefined || action.pending}
+				onOpenChange={(open) => popup.onOpenChange(open)}
+				onValueChange={(next) => {
+					if (next === null || next === mode || configure === undefined) return;
+					void action.run((ctx) => configure.setMode({ mode: next }, ctx));
+				}}
+				open={popup.open}
+				value={mode}
+			>
+				<Dropdown.Trigger
+					aria-label={t("modeLabel")}
+					data-antigravity-native-mode={mode}
+					density="compact"
+					title={action.error}
+					variant="ghost"
+				>
+					<Dropdown.Value>
+						{() => (mode === ALLOW_ALL_MODE ? t("modeAllowAllShort") : current ? labelOf(current) : mode)}
+					</Dropdown.Value>
+				</Dropdown.Trigger>
+				<Dropdown.Portal>
+					<Dropdown.Positioner>
+						<Dropdown.Popup>
+							<Dropdown.List>
+								{modes.map((entry) => (
+									<Dropdown.Item key={entry.value} value={entry.value}>
+										<Dropdown.ItemText>{labelOf(entry)}</Dropdown.ItemText>
+										<Dropdown.ItemIndicator />
+									</Dropdown.Item>
+								))}
+							</Dropdown.List>
+						</Dropdown.Popup>
+					</Dropdown.Positioner>
+				</Dropdown.Portal>
+			</Dropdown.Root>
+			{piWorkspace && (
+				<Button
+					aria-label={t("openSettings")}
+					density="compact"
+					hierarchy="tertiary"
+					iconStart={<SettingsIcon />}
+					onClick={() => links.open({ kind: "thing", workspace: piWorkspace, thing }, SETTINGS_FACE)}
+					title={t("openSettings")}
+					type="button"
+				/>
+			)}
+		</span>
+	);
+}

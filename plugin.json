@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "antigravity.acp",
+	"version": "0.5.2",
+	"title": "Antigravity ACP",
+	"description": "Use Google Antigravity CLI (agy acp) natively inside Pi Roam's Model Picker and Sessions with persistent ACP sessions, in-app Google sign-in, proxy support, and owner-only guardrails.",
+	"icon": "smart_toy"
+}

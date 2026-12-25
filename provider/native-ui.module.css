@@ -1,0 +1,61 @@
+.toolPre {
+	margin: 6px 0 0;
+	padding: 8px;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+	border: 1px solid var(--semantic-color-border-secondary);
+	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+	font-size: 12px;
+	line-height: 1.4;
+	overflow-x: auto;
+	white-space: pre-wrap;
+	word-break: break-word;
+	max-block-size: 260px;
+}
+
+.permissionActions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.permissionWarning {
+	font-size: 12px;
+	color: var(--semantic-color-text-negative);
+}
+
+.diffBox {
+	margin: 6px 0 0;
+	padding: 6px 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+	border: 1px solid var(--semantic-color-border-secondary);
+	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+	font-size: 12px;
+	line-height: 1.45;
+	overflow-x: auto;
+	max-block-size: 280px;
+}
+
+.diffLine,
+.diffAdd,
+.diffDel,
+.diffMeta {
+	padding: 0 10px;
+	white-space: pre;
+}
+
+.diffAdd {
+	background: color-mix(in srgb, #22c55e 14%, transparent);
+	color: var(--semantic-color-text-positive, #15803d);
+}
+
+.diffDel {
+	background: color-mix(in srgb, #ef4444 14%, transparent);
+	color: var(--semantic-color-text-negative, #dc2626);
+}
+
+.diffMeta {
+	color: var(--semantic-color-text-secondary);
+	opacity: 0.8;
+}
